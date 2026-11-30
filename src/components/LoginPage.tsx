@@ -279,8 +279,8 @@ export function LoginPage({ onBack }: LoginPageProps) {
       {/* Lado derecho: foto + órbitas (identidad v2) */}
       <div className="hidden lg:block lg:w-1/2 relative overflow-hidden bg-emerald-950">
         <img
-          src="https://images.unsplash.com/photo-1745879985235-d3f2ad8b58c3?auto=format&fit=crop&w=1600&q=75"
-          alt="Manos sosteniendo mazorcas de cacao"
+          src="https://images.pexels.com/photos/34238671/pexels-photo-34238671.jpeg?auto=compress&cs=tinysrgb&w=1600"
+          alt="Cosecha de cacao en la Amazonía peruana"
           className="ey-hero-zoom absolute inset-0 h-full w-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-emerald-950/40 via-emerald-950/55 to-emerald-950/95" />
