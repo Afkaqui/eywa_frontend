@@ -19,6 +19,7 @@ import {
   Building2,
   Network,
   PieChart,
+  ClipboardList,
 } from 'lucide-react';
 import type { UserRole } from '@/lib/types/database';
 import { ROLE_LABELS, ROLE_COLORS } from '@/lib/constants/roles';
@@ -108,6 +109,7 @@ export function NavigationSidebar({ currentView, userRole, userName, userEmail, 
   const roleItems: { id: string; icon: typeof Shield; label: string; roles: UserRole[] }[] = [
     { id: 'gestor', icon: Database, label: 'Gestión de Datos', roles: ['gestor', 'admin', 'superadmin'] },
     { id: 'admin', icon: Users, label: 'Gestión de Usuarios', roles: ['admin', 'superadmin'] },
+    { id: 'seguimiento', icon: ClipboardList, label: 'Innovasuyu', roles: ['admin', 'superadmin'] },
     { id: 'superadmin', icon: Shield, label: 'Administración', roles: ['superadmin'] },
   ];
 

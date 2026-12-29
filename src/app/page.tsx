@@ -20,6 +20,7 @@ import { EdutechDashboard } from '@/components/EdutechDashboard';
 import { OrganizationProfile } from '@/components/OrganizationProfile';
 import { SimbiocreacionDashboard } from '@/components/SimbiocreacionDashboard';
 import { SettingsDashboard } from '@/components/SettingsDashboard';
+import { SeguimientoProyecto } from '@/components/SeguimientoProyecto';
 import { NotificationsPanel } from '@/components/NotificationsPanel';
 import { DiagnosticCompleted } from '@/components/DiagnosticCompleted';
 import { LoadingScreen } from '@/components/LoadingScreen';
@@ -29,7 +30,7 @@ type ViewType =
   | 'hero' | 'diagnostic' | 'portfolio' | 'validator' | 'edutech'
   | 'organization' | 'simbiocreacion'
   | 'notifications' | 'settings'
-  | 'superadmin' | 'admin' | 'gestor';
+  | 'superadmin' | 'admin' | 'gestor' | 'seguimiento';
 
 export default function Page() {
   const { user, profile, loading, signOut } = useAuth();
@@ -167,6 +168,7 @@ export default function Page() {
         {currentView === 'superadmin' && role === 'superadmin' && <SuperAdminDashboard />}
         {currentView === 'admin' && hasMinimumRole(role, 'admin') && <AdminDashboard />}
         {currentView === 'gestor' && hasMinimumRole(role, 'gestor') && <GestorDashboard />}
+        {currentView === 'seguimiento' && hasMinimumRole(role, 'admin') && <SeguimientoProyecto />}
 
         {currentView === 'notifications' && (
           <NotificationsPanel onNavigate={(view) => setCurrentView(view as ViewType)} />
