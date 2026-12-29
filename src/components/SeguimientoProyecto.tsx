@@ -3,13 +3,13 @@
 // Seguimiento de la ejecución del proyecto Innovasuyu (EINCUS-1-P-233-26):
 // órdenes de servicio con sus entregables, conformidades, facturas y pagos; hitos
 // del contrato; informes técnico-financieros (ITF) y datos generales.
-// Solo admin y superadmin. Todo se guarda como un documento por proyecto en el
+// Solo superadmin (hoy: coordinador general y CTO). Todo se guarda como un documento por proyecto en el
 // backend; si otra persona guardó antes, el backend responde 409 y se pide recargar.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ClipboardList, Pencil, Save, X, Loader2, Plus, Trash2, CalendarClock,
-  FileText, Flag, Building, Wallet, CheckCircle2, AlertTriangle, RefreshCw,
+  FileText, Flag, Building, Wallet, Landmark, AlertTriangle, RefreshCw,
 } from 'lucide-react';
 
 // ── Tipos del documento ──────────────────────────────────────────────────────
@@ -26,15 +26,25 @@ interface EntregableOS {
 interface Orden {
   id: string; codigo: string; tipo: string; servicio: string; proveedor: string;
   monto: number | null; fecha: string; plazo_dias: number | null; carpeta: string; nota: string;
+  rubro_id?: string; // línea del presupuesto a la que se carga
   entregables: EntregableOS[];
 }
 interface ItemHito { id: string; nombre: string; estado: string; fecha: string; evidencia: string; nota: string }
 interface Hito {
   id: string; nombre: string; periodo: string; pct: number | null; monto_rnr: number | null;
-  fecha_limite: string; estado: string; entregables: ItemHito[];
+  fecha_limite: string; estado: string; entregables: ItemHito[]; indicadores?: string;
 }
 interface Informe { id: string; nombre: string; periodo: string; fecha_limite: string; fecha_envio: string; estado: string; nota: string }
-interface Doc { proyecto: Proyecto; ordenes: Orden[]; hitos: Hito[]; informes: Informe[] }
+interface Desembolso {
+  id: string; nombre: string; rnr: number | null; monetario: number | null; no_monetario: number | null;
+  fecha_prevista: string; fecha_recibida: string; estado: string; nota: string;
+}
+interface Rubro { id: string; partida: string; concepto: string; rnr: number | null; monetario: number | null; no_monetario: number | null; nota: string }
+interface Gasto { id: string; fecha: string; rubro_id: string; concepto: string; comprobante: string; monto: number | null; nota: string }
+interface Doc {
+  proyecto: Proyecto; ordenes: Orden[]; hitos: Hito[]; informes: Informe[];
+  desembolsos: Desembolso[]; rubros: Rubro[]; gastos: Gasto[];
+}
 interface Respuesta { slug: string; nombre: string; data: Doc; updated_by: string | null; version: string }
 
 const SLUG = 'innovasuyu-eincus-1-p-233-26';
@@ -42,13 +52,15 @@ const NOMBRE = 'Innovasuyu · EINCUS-1-P-233-26';
 
 const ESTADOS_ENT = ['Pendiente', 'Entregado', 'Observado', 'Aceptado', 'Facturado', 'Pagado'];
 const ESTADOS_HITO = ['Pendiente', 'En curso', 'Cumplido'];
+const ESTADOS_DES = ['Pendiente', 'Solicitado', 'Recibido'];
 const ESTADOS_INF = ['Pendiente', 'En preparación', 'Presentado', 'Observado', 'Aprobado'];
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const vacio = (): Doc => ({
   proyecto: { codigo: 'EINCUS-1-P-233-26', nombre: '', contrato: '', entidad: '', financiador: '', monto_total: null, rnr: null, cofinanciamiento: null, inicio: '', fin: '', nota: '' },
-  ordenes: [], hitos: [], informes: [],
+  ordenes: [], hitos: [], informes: [], desembolsos: [], rubros: [], gastos: [],
 });
+const normalizar = (d?: Partial<Doc>): Doc => ({ ...vacio(), ...d, proyecto: { ...vacio().proyecto, ...(d?.proyecto ?? {}) } });
 const nuevoEnt = (): EntregableOS => ({ id: uid(), nombre: 'E', contenido: '', pct: null, monto: null, dia: null, recibido: '', conf_cto: '', conf_cgp: '', factura: '', fecha_factura: '', pagado: '', estado: 'Pendiente', nota: '' });
 
 // ── Utilidades ────────────────────────────────────────────────────────────────
@@ -72,6 +84,7 @@ const COLOR: Record<string, string> = {
   Pendiente: 'bg-gray-100 text-gray-700', 'En curso': 'bg-amber-50 text-amber-800', 'En preparación': 'bg-amber-50 text-amber-800',
   Entregado: 'bg-sky-50 text-sky-800', Presentado: 'bg-sky-50 text-sky-800', Observado: 'bg-red-50 text-red-700',
   Aceptado: 'bg-emerald-50 text-emerald-800', Facturado: 'bg-emerald-100 text-emerald-900', Pagado: 'bg-emerald-600 text-white',
+  Solicitado: 'bg-sky-50 text-sky-800', Recibido: 'bg-emerald-600 text-white',
   Cumplido: 'bg-emerald-600 text-white', Aprobado: 'bg-emerald-600 text-white',
 };
 const Chip = ({ v }: { v: string }) => <span className={`inline-block whitespace-nowrap text-xs font-medium px-2 py-0.5 rounded-full ${COLOR[v] ?? 'bg-gray-100 text-gray-700'}`}>{v || '—'}</span>;
@@ -103,7 +116,7 @@ export function SeguimientoProyecto() {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  const [tab, setTab] = useState<'ordenes' | 'hitos' | 'informes' | 'proyecto'>('ordenes');
+  const [tab, setTab] = useState<'hitos' | 'fondo' | 'ordenes' | 'informes' | 'proyecto'>('hitos');
 
   const cargar = useCallback(async () => {
     setError(null);
@@ -114,7 +127,7 @@ export function SeguimientoProyecto() {
       if (!r.ok) throw new Error(d?.error ?? 'No se pudo cargar el seguimiento');
       const s = d.seguimiento as Respuesta;
       setResp(s); setNoExiste(false);
-      setDoc({ ...vacio(), ...s.data, proyecto: { ...vacio().proyecto, ...(s.data?.proyecto ?? {}) } });
+      setDoc(normalizar(s.data));
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo cargar el seguimiento'); }
   }, []);
   useEffect(() => { cargar(); }, [cargar]);
@@ -133,7 +146,7 @@ export function SeguimientoProyecto() {
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar'); }
     finally { setGuardando(false); }
   };
-  const cancelar = () => { setEditando(false); setAviso(null); if (resp) setDoc(resp.data); else setDoc(vacio()); };
+  const cancelar = () => { setEditando(false); setAviso(null); setDoc(normalizar(resp?.data)); };
 
   // Editores inmutables
   const upd = (fn: (d: Doc) => void) => setDoc(prev => { if (!prev) return prev; const n = structuredClone(prev); fn(n); return n; });
@@ -145,6 +158,18 @@ export function SeguimientoProyecto() {
     const comprometido = doc.ordenes.reduce((s, o) => s + (o.monto ?? 0), 0);
     const pagado = ents.reduce((s, x) => s + (x.e.pagado ? (x.e.monto ?? 0) : 0), 0);
     const aceptados = ents.filter(x => hecho(x.e.estado)).length;
+    const recibido = doc.desembolsos.reduce((s, d) => s + (d.estado === 'Recibido' ? (d.rnr ?? 0) : 0), 0);
+    // Ejecutado por línea: entregables pagados de sus órdenes más los gastos directos.
+    const ejecutado: Record<string, number> = {};
+    for (const o of doc.ordenes) for (const e of o.entregables)
+      if (e.pagado) ejecutado[o.rubro_id ?? ''] = (ejecutado[o.rubro_id ?? ''] ?? 0) + (e.monto ?? 0);
+    for (const g of doc.gastos) ejecutado[g.rubro_id] = (ejecutado[g.rubro_id] ?? 0) + (g.monto ?? 0);
+    const idsRubro = new Set(doc.rubros.map(x => x.id));
+    const sinPartida = Object.entries(ejecutado).reduce((s, [k, v]) => s + (idsRubro.has(k) ? 0 : v), 0);
+    const gastado = Object.values(ejecutado).reduce((s, v) => s + v, 0);
+    const monetario = doc.rubros.reduce((s, x) => s + (x.rnr ?? 0) + (x.monetario ?? 0), 0);
+    const itemsHito = doc.hitos.flatMap(h => h.entregables);
+    const hitosOk = itemsHito.filter(x => x.estado === 'Cumplido').length;
     const hoy = hoyISO();
     const proximos = [
       ...ents.filter(x => !hecho(x.e.estado) && x.vence).map(x => ({ cuando: x.vence, que: `${x.o.codigo} · ${x.e.nombre}`, detalle: x.o.servicio, estado: x.e.estado })),
@@ -153,7 +178,7 @@ export function SeguimientoProyecto() {
     ].sort((a, b) => a.cuando.localeCompare(b.cuando)).slice(0, 6);
     const porFacturar = ents.filter(x => x.e.estado === 'Aceptado' && !x.e.factura.trim().startsWith('E')).length;
     const sinPago = ents.filter(x => x.e.estado === 'Facturado' && !x.e.pagado).length;
-    return { total: ents.length, aceptados, comprometido, pagado, proximos, hoy, porFacturar, sinPago };
+    return { total: ents.length, aceptados, comprometido, pagado, proximos, hoy, porFacturar, sinPago, recibido, ejecutado, sinPartida, gastado, monetario, hitosOk, hitosTotal: itemsHito.length };
   }, [doc]);
 
   if (error && !doc) return (
@@ -167,7 +192,6 @@ export function SeguimientoProyecto() {
   if (!doc || !res) return <div className="min-h-[60vh] flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-emerald-600" /></div>;
 
   const p = doc.proyecto;
-  const avance = res.total ? Math.round((res.aceptados / res.total) * 100) : 0;
 
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto">
@@ -199,19 +223,21 @@ export function SeguimientoProyecto() {
       )}
 
       {/* Resumen */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        <Tarjeta icono={CheckCircle2} titulo="Entregables aceptados" valor={`${res.aceptados} de ${res.total}`}>
-          <div className="h-2 bg-gray-100 rounded-full mt-2 overflow-hidden"><div className="h-full bg-emerald-600" style={{ width: `${avance}%` }} /></div>
-          <p className="text-xs text-gray-500 mt-1">{avance} % de las órdenes de servicio</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-6">
+        <Tarjeta icono={Flag} titulo="Entregables de hitos" valor={`${res.hitosOk} de ${res.hitosTotal}`}>
+          <Barra v={res.hitosOk} t={res.hitosTotal} />
+          <p className="text-xs text-gray-500 mt-1">Órdenes: {res.aceptados} de {res.total} entregables aceptados</p>
+        </Tarjeta>
+        <Tarjeta icono={Landmark} titulo="RNR recibido" valor={soles(res.recibido)}>
+          <Barra v={res.recibido} t={p.rnr ?? 0} />
+          <p className="text-xs text-gray-500 mt-1">de {soles(p.rnr)}</p>
+        </Tarjeta>
+        <Tarjeta icono={Wallet} titulo="Ejecutado" valor={soles(res.gastado)}>
+          <Barra v={res.gastado} t={res.monetario} />
+          <p className="text-xs text-gray-500 mt-1">de {soles(res.monetario)} en efectivo{res.sinPago ? ` · ${res.sinPago} factura${res.sinPago === 1 ? '' : 's'} sin pago registrado` : ''}</p>
         </Tarjeta>
         <Tarjeta icono={Building} titulo="Comprometido en órdenes" valor={soles(res.comprometido)}>
-          <p className="text-xs text-gray-500 mt-1">{p.monto_total ? `${Math.round((res.comprometido / p.monto_total) * 100)} % del presupuesto total` : 'Presupuesto total por registrar'}</p>
-        </Tarjeta>
-        <Tarjeta icono={Wallet} titulo="Pagado a proveedores" valor={soles(res.pagado)}>
-          <p className="text-xs text-gray-500 mt-1">{res.comprometido ? `${Math.round((res.pagado / res.comprometido) * 100)} % de lo comprometido` : '—'}{res.sinPago ? ` · ${res.sinPago} factura${res.sinPago === 1 ? '' : 's'} sin pago registrado` : ''}</p>
-        </Tarjeta>
-        <Tarjeta icono={Flag} titulo="Presupuesto del proyecto" valor={soles(p.monto_total)}>
-          <p className="text-xs text-gray-500 mt-1">RNR {soles(p.rnr)} · Cofinanciamiento {soles(p.cofinanciamiento)}</p>
+          <p className="text-xs text-gray-500 mt-1">Presupuesto total {soles(p.monto_total)}</p>
         </Tarjeta>
       </div>
 
@@ -237,11 +263,129 @@ export function SeguimientoProyecto() {
       </div>
 
       {/* Pestañas */}
-      <div className="flex gap-1 border-b border-gray-200 mb-5 overflow-x-auto">
-        {([['ordenes', 'Órdenes de servicio'], ['hitos', 'Hitos del contrato'], ['informes', 'Informes (ITF)'], ['proyecto', 'Datos del proyecto']] as const).map(([id, l]) => (
-          <button key={id} onClick={() => setTab(id)} className={`px-4 py-2 text-sm whitespace-nowrap border-b-2 -mb-px ${tab === id ? 'border-emerald-700 text-emerald-800 font-semibold' : 'border-transparent text-gray-600 hover:text-gray-900'}`}>{l}</button>
+      <div className="flex flex-wrap gap-1 border-b border-gray-200 mb-5">
+        {([['hitos', 'Hitos'], ['fondo', 'Fondo y presupuesto'], ['ordenes', 'Órdenes y pagos'], ['informes', 'Informes (ITF)'], ['proyecto', 'Datos del proyecto']] as const).map(([id, l]) => (
+          <button key={id} onClick={() => setTab(id)} className={`px-3 md:px-4 py-2 text-sm whitespace-nowrap border-b-2 ${tab === id ? 'border-emerald-700 text-emerald-800 font-semibold' : 'border-transparent text-gray-600 hover:text-gray-900'}`}>{l}</button>
         ))}
       </div>
+
+      {tab === 'fondo' && (
+        <div className="space-y-5">
+          <Panel titulo="Desembolsos">
+            <Tabla cols={['Desembolso', 'RNR', 'Aporte monetario', 'Aporte no monetario', 'Previsto', 'Recibido', 'Estado', 'Nota', '']}>
+              {doc.desembolsos.map((x, i) => {
+                const u = (fn: (t: Desembolso) => void) => upd(d => fn(d.desembolsos[i]));
+                return editando ? (
+                  <tr key={x.id} className="border-b border-gray-100 align-top">
+                    <td className={ce}><T v={x.nombre} on={v => u(t => { t.nombre = v; })} /></td>
+                    <td className={ce}><N v={x.rnr} on={v => u(t => { t.rnr = v; })} /></td>
+                    <td className={ce}><N v={x.monetario} on={v => u(t => { t.monetario = v; })} /></td>
+                    <td className={ce}><N v={x.no_monetario} on={v => u(t => { t.no_monetario = v; })} /></td>
+                    <td className={ce}><D v={x.fecha_prevista} on={v => u(t => { t.fecha_prevista = v; })} /></td>
+                    <td className={ce}><D v={x.fecha_recibida} on={v => u(t => { t.fecha_recibida = v; if (v) t.estado = 'Recibido'; })} /></td>
+                    <td className={ce}><S v={x.estado} ops={ESTADOS_DES} on={v => u(t => { t.estado = v; })} /></td>
+                    <td className={ce}><T v={x.nota} on={v => u(t => { t.nota = v; })} /></td>
+                    <td className="py-1"><Quitar on={() => upd(d => { d.desembolsos.splice(i, 1); })} /></td>
+                  </tr>
+                ) : (
+                  <tr key={x.id} className="border-b border-gray-100 align-top">
+                    <td className={cl + ' font-medium text-gray-900'}>{x.nombre}</td>
+                    <td className={cl + ' whitespace-nowrap'}>{soles(x.rnr)}</td>
+                    <td className={cl + ' whitespace-nowrap'}>{soles(x.monetario)}</td>
+                    <td className={cl + ' whitespace-nowrap'}>{soles(x.no_monetario)}</td>
+                    <td className={cl + ' whitespace-nowrap'}>{fecha(x.fecha_prevista)}</td>
+                    <td className={cl + ' whitespace-nowrap'}>{fecha(x.fecha_recibida)}</td>
+                    <td className={cl}><Chip v={x.estado} /></td>
+                    <td className={cl + ' text-xs text-gray-600'}>{x.nota}</td><td />
+                  </tr>
+                );
+              })}
+            </Tabla>
+            {editando && <Agregar l="Desembolso" on={() => upd(d => { d.desembolsos.push({ id: uid(), nombre: `Desembolso ${d.desembolsos.length + 1}`, rnr: null, monetario: null, no_monetario: null, fecha_prevista: '', fecha_recibida: '', estado: 'Pendiente', nota: '' }); })} />}
+          </Panel>
+
+          <Panel titulo="Presupuesto por partida">
+            <p className="text-xs text-gray-500 mb-2">Ejecutado = entregables pagados de las órdenes de esa partida más los gastos directos. El saldo es sobre el efectivo (RNR y aporte monetario).</p>
+            <Tabla cols={['Partida', 'Concepto', 'RNR', 'Monetario', 'No monetario', 'Total', 'Ejecutado', 'Saldo', 'Nota', '']}>
+              {doc.rubros.map((x, i) => {
+                const u = (fn: (t: Rubro) => void) => upd(d => fn(d.rubros[i]));
+                const efectivo = (x.rnr ?? 0) + (x.monetario ?? 0);
+                const ej = res.ejecutado[x.id] ?? 0;
+                const saldo = efectivo - ej;
+                return editando ? (
+                  <tr key={x.id} className="border-b border-gray-100 align-top">
+                    <td className={ce}><T v={x.partida} on={v => u(t => { t.partida = v; })} /></td>
+                    <td className={ce + ' min-w-[14rem]'}><T v={x.concepto} on={v => u(t => { t.concepto = v; })} /></td>
+                    <td className={ce}><N v={x.rnr} on={v => u(t => { t.rnr = v; })} /></td>
+                    <td className={ce}><N v={x.monetario} on={v => u(t => { t.monetario = v; })} /></td>
+                    <td className={ce}><N v={x.no_monetario} on={v => u(t => { t.no_monetario = v; })} /></td>
+                    <td className={cl + ' whitespace-nowrap'}>{soles(efectivo + (x.no_monetario ?? 0))}</td>
+                    <td className={cl + ' whitespace-nowrap'}>{soles(ej)}</td>
+                    <td className={cl + ' whitespace-nowrap'}>{soles(saldo)}</td>
+                    <td className={ce}><T v={x.nota} on={v => u(t => { t.nota = v; })} /></td>
+                    <td className="py-1"><Quitar on={() => { if (confirm(`¿Quitar la partida "${x.concepto}"?`)) upd(d => { d.rubros.splice(i, 1); }); }} /></td>
+                  </tr>
+                ) : (
+                  <tr key={x.id} className="border-b border-gray-100 align-top">
+                    <td className={cl + ' text-gray-600'}>{x.partida}</td>
+                    <td className={cl + ' font-medium text-gray-900'}>{x.concepto}</td>
+                    <td className={cl + ' whitespace-nowrap'}>{soles(x.rnr)}</td>
+                    <td className={cl + ' whitespace-nowrap'}>{soles(x.monetario)}</td>
+                    <td className={cl + ' whitespace-nowrap'}>{soles(x.no_monetario)}</td>
+                    <td className={cl + ' whitespace-nowrap'}>{soles(efectivo + (x.no_monetario ?? 0))}</td>
+                    <td className={cl + ' whitespace-nowrap'}>{soles(ej)}</td>
+                    <td className={cl + ` whitespace-nowrap ${saldo < -0.01 ? 'text-red-700 font-medium' : ''}`}>{soles(saldo)}</td>
+                    <td className={cl + ' text-xs text-gray-600'}>{x.nota}</td><td />
+                  </tr>
+                );
+              })}
+              {doc.rubros.length > 0 && (
+                <tr className="font-semibold text-gray-900">
+                  <td className={cl}>Total</td><td />
+                  {(['rnr', 'monetario', 'no_monetario'] as const).map(k => <td key={k} className={cl + ' whitespace-nowrap'}>{soles(doc.rubros.reduce((s, x) => s + (x[k] ?? 0), 0))}</td>)}
+                  <td className={cl + ' whitespace-nowrap'}>{soles(doc.rubros.reduce((s, x) => s + (x.rnr ?? 0) + (x.monetario ?? 0) + (x.no_monetario ?? 0), 0))}</td>
+                  <td className={cl + ' whitespace-nowrap'}>{soles(res.gastado)}</td>
+                  <td className={cl + ' whitespace-nowrap'}>{soles(res.monetario - res.gastado)}</td><td /><td />
+                </tr>
+              )}
+            </Tabla>
+            {res.sinPartida > 0 && <p className="text-xs text-amber-800 mt-2">{soles(res.sinPartida)} ejecutados sin partida asignada: elige la partida en la orden o el gasto.</p>}
+            {editando && <Agregar l="Partida" on={() => upd(d => { d.rubros.push({ id: uid(), partida: '', concepto: '', rnr: null, monetario: null, no_monetario: null, nota: '' }); })} />}
+          </Panel>
+
+          <Panel titulo="Gastos directos">
+            <p className="text-xs text-gray-500 mb-2">Lo que no va por orden de servicio: honorarios, viáticos, notaría, materiales. Los pagos de órdenes se registran en “Órdenes y pagos”.</p>
+            {doc.gastos.length === 0 ? <p className="text-sm text-gray-500">No hay gastos directos registrados.</p> : (
+              <Tabla cols={['Fecha', 'Partida', 'Concepto', 'Comprobante', 'Monto', 'Nota', '']}>
+                {doc.gastos.map((x, i) => {
+                  const u = (fn: (t: Gasto) => void) => upd(d => fn(d.gastos[i]));
+                  return editando ? (
+                    <tr key={x.id} className="border-b border-gray-100 align-top">
+                      <td className={ce}><D v={x.fecha} on={v => u(t => { t.fecha = v; })} /></td>
+                      <td className={ce}><SelRubro rubros={doc.rubros} v={x.rubro_id} on={v => u(t => { t.rubro_id = v; })} /></td>
+                      <td className={ce}><T v={x.concepto} on={v => u(t => { t.concepto = v; })} /></td>
+                      <td className={ce}><T v={x.comprobante} on={v => u(t => { t.comprobante = v; })} /></td>
+                      <td className={ce}><N v={x.monto} on={v => u(t => { t.monto = v; })} /></td>
+                      <td className={ce}><T v={x.nota} on={v => u(t => { t.nota = v; })} /></td>
+                      <td className="py-1"><Quitar on={() => upd(d => { d.gastos.splice(i, 1); })} /></td>
+                    </tr>
+                  ) : (
+                    <tr key={x.id} className="border-b border-gray-100 align-top">
+                      <td className={cl + ' whitespace-nowrap'}>{fecha(x.fecha)}</td>
+                      <td className={cl}>{doc.rubros.find(k => k.id === x.rubro_id)?.concepto ?? 'Sin partida'}</td>
+                      <td className={cl + ' font-medium text-gray-900'}>{x.concepto}</td>
+                      <td className={cl}>{x.comprobante || '—'}</td>
+                      <td className={cl + ' whitespace-nowrap'}>{soles(x.monto)}</td>
+                      <td className={cl + ' text-xs text-gray-600'}>{x.nota}</td><td />
+                    </tr>
+                  );
+                })}
+              </Tabla>
+            )}
+            {editando && <Agregar l="Gasto" on={() => upd(d => { d.gastos.push({ id: uid(), fecha: hoyISO(), rubro_id: '', concepto: '', comprobante: '', monto: null, nota: '' }); })} />}
+          </Panel>
+        </div>
+      )}
 
       {tab === 'ordenes' && (
         <div className="space-y-5">
@@ -259,7 +403,8 @@ export function SeguimientoProyecto() {
                     <Campo l="Monto (S/)"><N v={o.monto} on={v => upd(d => { d.ordenes[oi].monto = v; })} /></Campo>
                     <Campo l="Fecha de la orden"><D v={o.fecha} on={v => upd(d => { d.ordenes[oi].fecha = v; })} /></Campo>
                     <Campo l="Plazo (días)"><N v={o.plazo_dias} on={v => upd(d => { d.ordenes[oi].plazo_dias = v; })} /></Campo>
-                    <Campo l="Nota" c="col-span-2 md:col-span-3"><T v={o.nota} on={v => upd(d => { d.ordenes[oi].nota = v; })} /></Campo>
+                    <Campo l="Partida del presupuesto" c="col-span-2 md:col-span-3"><SelRubro rubros={doc.rubros} v={o.rubro_id ?? ''} on={v => upd(d => { d.ordenes[oi].rubro_id = v; })} /></Campo>
+                    <Campo l="Nota" c="col-span-2 md:col-span-6"><T v={o.nota} on={v => upd(d => { d.ordenes[oi].nota = v; })} /></Campo>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 mb-3">
@@ -359,7 +504,11 @@ export function SeguimientoProyecto() {
                     <Chip v={h.estado} />
                   </div>
                 )}
-                <table className="w-full text-sm">
+                {editando
+                  ? <div className="mb-3"><Campo l="Indicadores del hito (CD-CH)"><T area v={h.indicadores ?? ''} on={v => upd(d => { d.hitos[hi].indicadores = v; })} /></Campo></div>
+                  : h.indicadores && <p className="text-xs text-gray-600 whitespace-pre-line bg-gray-50 rounded-lg px-3 py-2 mb-3"><strong>Indicadores (CD-CH):</strong>{'\n'}{h.indicadores}</p>}
+                <div className="overflow-x-auto">
+                <table className="w-full text-sm min-w-[44rem]">
                   <thead><tr className="text-left text-xs text-gray-500 border-b border-gray-200">
                     {['Entregable del hito', 'Estado', 'Fecha', 'Evidencia', 'Nota', ''].map(x => <th key={x} className="py-2 pr-2 font-medium">{x}</th>)}
                   </tr></thead>
@@ -388,6 +537,7 @@ export function SeguimientoProyecto() {
                     })}
                   </tbody>
                 </table>
+                </div>
                 {editando && (
                   <div className="flex gap-3 mt-3">
                     <button onClick={() => upd(d => { d.hitos[hi].entregables.push({ id: uid(), nombre: '', estado: 'Pendiente', fecha: '', evidencia: '', nota: '' }); })} className="text-sm text-emerald-800 flex items-center gap-1"><Plus className="w-4 h-4" /> Entregable del hito</button>
@@ -403,7 +553,7 @@ export function SeguimientoProyecto() {
 
       {tab === 'informes' && (
         <div className="bg-white border border-gray-200 rounded-2xl p-4 md:p-5">
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto"><table className="w-full text-sm min-w-[48rem]">
             <thead><tr className="text-left text-xs text-gray-500 border-b border-gray-200">
               {['Informe', 'Periodo', 'Fecha límite', 'Fecha de envío', 'Estado', 'Nota', ''].map(x => <th key={x} className="py-2 pr-2 font-medium">{x}</th>)}
             </tr></thead>
@@ -433,7 +583,7 @@ export function SeguimientoProyecto() {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
           {doc.informes.length === 0 && !editando && <p className="text-sm text-gray-500 mt-2">No hay informes registrados.</p>}
           {editando && <button onClick={() => upd(d => { d.informes.push({ id: uid(), nombre: '', periodo: '', fecha_limite: '', fecha_envio: '', estado: 'Pendiente', nota: '' }); })} className="mt-3 text-sm text-emerald-800 flex items-center gap-1"><Plus className="w-4 h-4" /> Informe</button>}
         </div>
@@ -483,4 +633,38 @@ function Tarjeta({ icono: I, titulo, valor, children }: { icono: typeof Wallet; 
 }
 function Campo({ l, c, children }: { l: string; c?: string; children: React.ReactNode }) {
   return <label className={`block ${c ?? ''}`}><span className="block text-xs text-gray-500 mb-1">{l}</span>{children}</label>;
+}
+
+const cl = 'py-2 pr-3';
+const ce = 'py-1 pr-1 min-w-[7rem]';
+function Barra({ v, t }: { v: number; t: number }) {
+  const pct = t > 0 ? Math.min(100, (v / t) * 100) : 0;
+  return <div className="h-2 bg-gray-100 rounded-full mt-2 overflow-hidden"><div className="h-full bg-emerald-600" style={{ width: `${pct}%` }} /></div>;
+}
+function Panel({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return <div className="bg-white border border-gray-200 rounded-2xl p-4 md:p-5"><h3 className="font-semibold text-gray-900 mb-2">{titulo}</h3>{children}</div>;
+}
+function Tabla({ cols, children }: { cols: string[]; children: React.ReactNode }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm min-w-[60rem]">
+        <thead><tr className="text-left text-xs text-gray-500 border-b border-gray-200">{cols.map((c, i) => <th key={i} className="py-2 pr-3 font-medium">{c}</th>)}</tr></thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
+}
+function Quitar({ on }: { on: () => void }) {
+  return <button title="Quitar" onClick={on} className="p-1 text-gray-400 hover:text-red-600"><Trash2 className="w-4 h-4" /></button>;
+}
+function Agregar({ l, on }: { l: string; on: () => void }) {
+  return <button onClick={on} className="mt-3 text-sm text-emerald-800 flex items-center gap-1"><Plus className="w-4 h-4" /> {l}</button>;
+}
+function SelRubro({ rubros, v, on }: { rubros: Rubro[]; v: string; on: (s: string) => void }) {
+  return (
+    <select className={base} value={v} onChange={e => on(e.target.value)}>
+      <option value="">Sin partida</option>
+      {rubros.map(r => <option key={r.id} value={r.id}>{r.concepto || r.partida}</option>)}
+    </select>
+  );
 }

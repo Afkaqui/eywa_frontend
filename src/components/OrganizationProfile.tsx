@@ -288,7 +288,7 @@ export function OrganizationProfile({ onNavigate, initialTab = 'perfil' }: {
           <div className="relative h-28 md:h-36 bg-emerald-950">
             <div
               className="absolute inset-0 bg-cover bg-center opacity-60"
-              style={{ backgroundImage: "url('https://images.unsplash.com/photo-1769794305664-cfb57957246f?auto=format&fit=crop&w=1400&q=70')" }}
+              style={{ backgroundImage: "url('https://images.pexels.com/photos/17836360/pexels-photo-17836360.jpeg?auto=compress&cs=tinysrgb&w=1400')" }}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/70 to-transparent" />
             <div className="absolute left-5 bottom-3 text-xs font-semibold text-emerald-100 uppercase tracking-wider">Mi organización</div>

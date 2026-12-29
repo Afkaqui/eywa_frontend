@@ -5,11 +5,12 @@ import { ArrowRight, Check, ShieldCheck, FolderCheck, Search, Plus, Trophy } fro
 import { AnimatedBadge, RotatingText, BorderBeam, NumberTicker, Spotlight, Marquee, StepsTimeline, StepNumber, Orbits } from '@/components/fx';
 import { BRAND } from '@/lib/brand';
 
-// Fotos (Unsplash, licencia libre): una distinta por sección.
+// Fotos (Pexels, licencia libre): una distinta por sección. Solo contexto peruano,
+// comprobado en la ubicación que declara la ficha de cada foto.
 const FOTO = {
-  selva: 'https://images.unsplash.com/photo-1682887523090-8eed9a92a6e5?auto=format&fit=crop&w=1600&q=75',      // selva vista desde arriba
-  equipo: 'https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=1200&q=75', // equipo trabajando con laptops
-  rio: 'https://images.unsplash.com/photo-1774830970925-e176508dc0ab?auto=format&fit=crop&w=1600&q=75',        // río y selva brumosa
+  selva: 'https://images.pexels.com/photos/30302547/pexels-photo-30302547.jpeg?auto=compress&cs=tinysrgb&w=1600', // río entre cerros de selva (Perú)
+  productor: 'https://images.pexels.com/photos/27229386/pexels-photo-27229386.jpeg?auto=compress&cs=tinysrgb&w=1200', // productor con su cosecha de plátano (Perú)
+  rio: 'https://images.pexels.com/photos/17025854/pexels-photo-17025854.jpeg?auto=compress&cs=tinysrgb&w=1600', // río amazónico en Iquitos, Loreto
 };
 
 interface HomePageProps {
@@ -92,16 +93,16 @@ export function HomePage({ onGetStarted }: HomePageProps) {
               <span className="hidden text-[10px] font-medium uppercase tracking-wider text-emerald-600 sm:block">{BRAND.tagline}</span>
             </span>
           </a>
-          <div className="hidden items-center gap-1 text-sm text-gray-600 lg:flex">
-            <a href="#problema" className="rounded-lg px-3 py-2 hover:text-gray-900">Beneficios</a>
-            <a href="#como" className="rounded-lg px-3 py-2 hover:text-gray-900">Cómo funciona</a>
-            <a href="#perfiles" className="rounded-lg px-3 py-2 hover:text-gray-900">Para quién</a>
-            <a href="#faq" className="rounded-lg px-3 py-2 hover:text-gray-900">Preguntas</a>
-            <a href={BRAND.agroUrl} className="rounded-lg px-3 py-2 hover:text-gray-900">{BRAND.agro}</a>
+          <div className="hidden items-center text-sm text-gray-600 xl:flex">
+            <a href="#problema" className="whitespace-nowrap rounded-lg px-2 py-2 2xl:px-3 hover:text-gray-900">Beneficios</a>
+            <a href="#como" className="whitespace-nowrap rounded-lg px-2 py-2 2xl:px-3 hover:text-gray-900">Cómo funciona</a>
+            <a href="#perfiles" className="whitespace-nowrap rounded-lg px-2 py-2 2xl:px-3 hover:text-gray-900">Para quién</a>
+            <a href="#faq" className="whitespace-nowrap rounded-lg px-2 py-2 2xl:px-3 hover:text-gray-900">Preguntas</a>
+            <a href={BRAND.agroUrl} className="whitespace-nowrap rounded-lg px-2 py-2 2xl:px-3 hover:text-gray-900">{BRAND.agro}</a>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={onGetStarted} className="hidden px-3 py-2 text-sm font-medium text-gray-700 hover:text-gray-900 sm:block">Iniciar sesión</button>
-            <button onClick={onGetStarted} className="rounded-full bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-emerald-950 transition-transform hover:-translate-y-0.5 hover:bg-emerald-400">
+            <button onClick={onGetStarted} className="hidden whitespace-nowrap px-3 py-2 text-sm font-medium text-gray-700 hover:text-gray-900 sm:block">Iniciar sesión</button>
+            <button onClick={onGetStarted} className="whitespace-nowrap rounded-full bg-emerald-500 px-3 sm:px-5 py-2.5 text-sm font-semibold text-emerald-950 transition-transform hover:-translate-y-0.5 hover:bg-emerald-400">
               Diagnóstico gratis
             </button>
           </div>
@@ -208,7 +209,7 @@ export function HomePage({ onGetStarted }: HomePageProps) {
 
       {/* ── Banda de foto + cifras reales ── */}
       <section className="relative overflow-hidden bg-emerald-950">
-        <img src={FOTO.selva} alt="Selva amazónica vista desde arriba" className="absolute inset-0 h-full w-full object-cover opacity-45" />
+        <img src={FOTO.selva} alt="Río entre cerros de selva en el Perú" className="absolute inset-0 h-full w-full object-cover opacity-45" />
         <div className="relative mx-auto flex max-w-7xl flex-col gap-14 px-4 pb-16 pt-24 sm:px-6">
           <h2 className="ey-reveal-blur ml-auto max-w-2xl text-3xl font-semibold leading-tight text-white md:text-4xl">
             Los fondos ya no aceptan promesas. Si declaras impacto, tienes que poder probarlo.
@@ -245,7 +246,7 @@ export function HomePage({ onGetStarted }: HomePageProps) {
             <div className="ey-reveal-pop ey-zoom relative h-72 w-full flex-1 overflow-hidden rounded-3xl bg-gray-100 md:h-80">
               {img ? (
                 <>
-                  <img src={FOTO.equipo} alt="Equipo revisando su evidencia en laptops" className="h-full w-full object-cover" />
+                  <img src={FOTO.productor} alt="Productor con su cosecha de plátano en el Perú" className="h-full w-full object-cover" />
                   <div className="absolute inset-x-5 bottom-5 flex justify-between gap-3 rounded-xl bg-white/95 px-4 py-3 text-sm">
                     <span>Informe de impacto.pdf</span><span className="font-semibold text-emerald-700">✓ Verificado</span>
                   </div>

@@ -49,7 +49,7 @@ export function HeroDashboard({ diagnosticResult, onStartDiagnostic, onOpenDatar
         <div 
           className="absolute inset-0 bg-cover bg-center"
           style={{
-            backgroundImage: `url('https://images.unsplash.com/photo-1769794305664-cfb57957246f?auto=format&fit=crop&w=1600&q=75')`,
+            backgroundImage: `url('https://images.pexels.com/photos/17836360/pexels-photo-17836360.jpeg?auto=compress&cs=tinysrgb&w=1600')`,
           }}
         >
           <div className="absolute inset-0 bg-gradient-to-b from-emerald-950/85 via-emerald-950/70 to-white"></div>

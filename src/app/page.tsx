@@ -168,7 +168,7 @@ export default function Page() {
         {currentView === 'superadmin' && role === 'superadmin' && <SuperAdminDashboard />}
         {currentView === 'admin' && hasMinimumRole(role, 'admin') && <AdminDashboard />}
         {currentView === 'gestor' && hasMinimumRole(role, 'gestor') && <GestorDashboard />}
-        {currentView === 'seguimiento' && hasMinimumRole(role, 'admin') && <SeguimientoProyecto />}
+        {currentView === 'seguimiento' && role === 'superadmin' && <SeguimientoProyecto />}
 
         {currentView === 'notifications' && (
           <NotificationsPanel onNavigate={(view) => setCurrentView(view as ViewType)} />

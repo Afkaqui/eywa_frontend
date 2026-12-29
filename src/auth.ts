@@ -39,8 +39,21 @@ declare module 'next-auth/jwt' {
   }
 }
 
+// Vencimiento (ms) del JWT del backend, leído sin verificar: solo sirve para saber
+// cuándo cerrar la sesión web. La verificación real la hace el backend.
+function vencimientoBackend(bt?: string): number | null {
+  try {
+    const b64 = (bt ?? '').split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/') ?? '';
+    const payload = JSON.parse(atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, '=')));
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+  } catch { return null; }
+}
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
-  session: { strategy: 'jwt' },
+  // La sesión web no debe durar más que el token del backend (7 días): si no, al
+  // pasar la semana la persona seguía "dentro" pero todo respondía "Token inválido
+  // o expirado".
+  session: { strategy: 'jwt', maxAge: 7 * 24 * 60 * 60 },
 
   providers: [
     // ── Email + Password ───────────────────────────────────────────────────────
@@ -126,6 +139,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           }
         } catch { /* usa defaults */ }
       }
+
+      // Token del backend vencido (o a punto): se cierra la sesión y se vuelve a entrar.
+      const vence = vencimientoBackend(token.backendToken as string | undefined);
+      if (vence !== null && vence < Date.now() + 60_000) return null;
 
       return token;
     },

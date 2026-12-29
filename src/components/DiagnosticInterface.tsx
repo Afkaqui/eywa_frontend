@@ -14,7 +14,7 @@ import type { DiagnosticQuestion } from '@/lib/types/database';
 
 const logo = "/logo.png";
 // Foto de respaldo para el panel de contexto cuando la pregunta no trae imagen.
-const FOTO_CONTEXTO = 'https://images.unsplash.com/photo-1769794305664-cfb57957246f?auto=format&fit=crop&w=900&q=70';
+const FOTO_CONTEXTO = 'https://images.pexels.com/photos/17836360/pexels-photo-17836360.jpeg?auto=compress&cs=tinysrgb&w=900';
 
 // Fallback questions for when DB is empty or unavailable
 const fallbackQuestions = [
